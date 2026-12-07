@@ -16,7 +16,36 @@ BarWidget {
   property var sessions: []
   readonly property int waiting: sessions.filter(function(s) { return s.needsInput }).length
 
+  // Hop the mascot and pop the badge only when another session starts waiting.
+  property int lastWaiting: 0
+  onWaitingChanged: {
+    if (waiting > lastWaiting) {
+      hop.restart()
+      badgePop.restart()
+    }
+    lastWaiting = waiting
+  }
+
   function close() { popupOpen = false }
+
+  // Updates the cards in place, keyed by pid, so they keep their delegates and slide when reordered.
+  ListModel { id: sessionModel }
+  function syncModel(list) {
+    var pids = list.map(function(s) { return s.pid })
+    for (var i = sessionModel.count - 1; i >= 0; i--)
+      if (pids.indexOf(sessionModel.get(i).pid) < 0) sessionModel.remove(i)
+    for (var j = 0; j < list.length; j++) {
+      var at = -1
+      for (var k = j; k < sessionModel.count; k++)
+        if (sessionModel.get(k).pid === list[j].pid) { at = k; break }
+      if (at < 0) {
+        sessionModel.insert(j, list[j])
+      } else {
+        if (at !== j) sessionModel.move(at, j, 1)
+        sessionModel.set(j, list[j])
+      }
+    }
+  }
 
   function modelLabel(id) {
     // claude-sonnet-5-5 -> Sonnet 5.5
@@ -37,6 +66,7 @@ BarWidget {
     stdout: StdioCollector {
       onStreamFinished: {
         try { root.sessions = JSON.parse(text) } catch (e) { root.sessions = [] }
+        root.syncModel(root.sessions)
       }
     }
   }
@@ -69,21 +99,64 @@ BarWidget {
     id: row
     x: Math.round((parent.width - width) / 2)
     y: Math.round((parent.height - height) / 2)
+    transform: Translate { id: hopShift }
 
-    Shape {
-      id: mascotShape
-      // The path is built from 1.5-unit blocks; 2 device pixels per block keeps the edges sharp.
-      readonly property real unit: Style.spaceReal(2) / 1.5
-      width: Math.round(24 * unit)
-      height: Math.round(15 * unit)
+    SequentialAnimation {
+      id: hop
+      NumberAnimation { target: hopShift; property: "y"; to: -3; duration: Style.duration(120); easing.type: Easing.OutCubic }
+      NumberAnimation { target: hopShift; property: "y"; to: 0; duration: Style.duration(220); easing.type: Easing.OutBounce }
+    }
+
+    Item {
+      id: mascot
+      width: mascotShape.width
+      height: mascotShape.height
       anchors.verticalCenter: parent.verticalCenter
-      ShapePath {
-        fillColor: root.mascotColor
-        strokeColor: "transparent"
-        fillRule: ShapePath.OddEvenFill
-        PathSvg { path: "M20.998 10.949H24v3.102h-3v3.028h-1.487V20H18v-2.921h-1.487V20H15v-2.921H9V20H7.488v-2.921H6V20H4.487v-2.921H3V14.05H0V10.95h3V5h17.998v5.949zM6 10.949h1.488V8.102H6v2.847zm10.51 0H18V8.102h-1.49v2.847z" }
+
+      Shape {
+        id: mascotShape
+        // The path is built from 1.5-unit blocks; 2 device pixels per block keeps the edges sharp.
+        readonly property real unit: Style.spaceReal(2) / 1.5
+        width: Math.round(24 * unit)
+        height: Math.round(15 * unit)
+        ShapePath {
+          id: mascotPath
+          fillColor: root.mascotColor
+          strokeColor: "transparent"
+          fillRule: ShapePath.OddEvenFill
+          Behavior on fillColor { ColorAnimation { duration: Style.duration(200) } }
+          PathSvg { path: "M20.998 10.949H24v3.102h-3v3.028h-1.487V20H18v-2.921h-1.487V20H15v-2.921H9V20H7.488v-2.921H6V20H4.487v-2.921H3V14.05H0V10.95h3V5h17.998v5.949zM6 10.949h1.488V8.102H6v2.847zm10.51 0H18V8.102h-1.49v2.847z" }
+        }
+        transform: [Scale { xScale: mascotShape.unit; yScale: mascotShape.unit }, Translate { y: -5 * mascotShape.unit }]
       }
-      transform: [Scale { xScale: mascotShape.unit; yScale: mascotShape.unit }, Translate { y: -5 * mascotShape.unit }]
+
+      // Eyelids: filled over the eye holes from their middle, then opened again.
+      property real lid: 0
+      Repeater {
+        model: [6, 16.51]
+        delegate: Rectangle {
+          readonly property real u: mascotShape.unit
+          x: modelData * u
+          width: 1.488 * u
+          height: mascot.lid * 2.847 * u
+          y: (3.102 + 2.847 / 2) * u - height / 2
+          color: mascotPath.fillColor
+        }
+      }
+      SequentialAnimation {
+        id: blink
+        NumberAnimation { target: mascot; property: "lid"; to: 1; duration: Style.duration(70) }
+        NumberAnimation { target: mascot; property: "lid"; to: 0; duration: Style.duration(90) }
+      }
+      Timer {
+        running: !Style.reduceMotion
+        repeat: true
+        interval: 5000
+        onTriggered: {
+          blink.restart()
+          interval = 3000 + Math.random() * 4000
+        }
+      }
     }
   }
 
@@ -110,6 +183,9 @@ BarWidget {
       width: parent.width
       spacing: Style.space(10)
 
+      move: Transition { NumberAnimation { property: "y"; duration: Style.duration(250); easing.type: Easing.OutCubic } }
+      add: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Style.duration(180) } }
+
       Item {
         width: parent.width
         height: Math.max(title.implicitHeight, badge.height)
@@ -132,6 +208,11 @@ BarWidget {
           height: badgeText.implicitHeight + Style.space(4)
           radius: height / 2
           color: Qt.alpha(Commons.Color.urgent, 0.18)
+          SequentialAnimation {
+            id: badgePop
+            NumberAnimation { target: badge; property: "scale"; to: 1.15; duration: Style.duration(90); easing.type: Easing.OutCubic }
+            NumberAnimation { target: badge; property: "scale"; to: 1; duration: Style.duration(160); easing.type: Easing.OutBack }
+          }
           Text {
             id: badgeText
             anchors.centerIn: parent
@@ -159,17 +240,25 @@ BarWidget {
       }
 
       Repeater {
-        model: root.sessions
+        model: sessionModel
         delegate: Rectangle {
           id: card
-          readonly property bool busy: modelData.status === "busy" && !modelData.needsInput
+          required property string name
+          required property string cwd
+          required property string window
+          required property string status
+          required property bool needsInput
+          required property string model
+          required property string effort
+          required property string doing
+          readonly property bool busy: card.status === "busy" && !card.needsInput
           width: column.width
           height: content.implicitHeight + Style.space(20)
           radius: Style.space(8)
           color: popup.tint
 
           Rectangle {
-            visible: modelData.needsInput
+            visible: card.needsInput
             width: Style.space(3)
             height: parent.height - Style.space(16)
             anchors.left: parent.left
@@ -182,12 +271,12 @@ BarWidget {
           MouseArea {
             id: hoverArea
             anchors.fill: parent
-            enabled: /^0x[0-9a-f]+$/.test(modelData.window)
+            enabled: /^0x[0-9a-f]+$/.test(card.window)
             cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
             hoverEnabled: true
             onClicked: {
               // Focusing the window also switches to its workspace.
-              root.bar.run("hyprctl dispatch 'hl.dsp.focus({window = hl.get_window(\"address:" + modelData.window + "\")})'")
+              root.bar.run("hyprctl dispatch 'hl.dsp.focus({window = hl.get_window(\"address:" + card.window + "\")})'")
               root.close()
             }
           }
@@ -215,7 +304,7 @@ BarWidget {
                 id: dot
                 width: Style.space(8); height: width; radius: width / 2
                 anchors.verticalCenter: parent.verticalCenter
-                color: modelData.needsInput ? Commons.Color.urgent : (card.busy ? Commons.Color.accent : popup.dim)
+                color: card.needsInput ? Commons.Color.urgent : (card.busy ? Commons.Color.accent : popup.dim)
                 SequentialAnimation on opacity {
                   running: card.busy && root.popupOpen
                   loops: Animation.Infinite
@@ -230,7 +319,7 @@ BarWidget {
                 anchors.right: stateText.left
                 anchors.rightMargin: Style.space(8)
                 textFormat: Text.PlainText
-                text: modelData.name
+                text: card.name
                 elide: Text.ElideRight
                 color: popup.ink
                 font.family: Style.font.family
@@ -241,18 +330,18 @@ BarWidget {
                 id: stateText
                 anchors.right: parent.right
                 textFormat: Text.PlainText
-                text: root.stateLabel(modelData)
-                color: modelData.needsInput ? Commons.Color.urgent : popup.dim
+                text: root.stateLabel(card)
+                color: card.needsInput ? Commons.Color.urgent : popup.dim
                 font.family: Style.font.family
                 font.pixelSize: Style.font.bodySmall
-                font.bold: modelData.needsInput
+                font.bold: card.needsInput
               }
             }
 
             Row {
               spacing: Style.space(6)
               Repeater {
-                model: [root.modelLabel(modelData.model), modelData.effort].filter(function(t) { return t })
+                model: [root.modelLabel(card.model), card.effort].filter(function(t) { return t })
                 delegate: Rectangle {
                   width: chip.implicitWidth + Style.space(12)
                   height: chip.implicitHeight + Style.space(4)
@@ -272,10 +361,10 @@ BarWidget {
             }
 
             Text {
-              visible: modelData.doing !== ""
+              visible: card.doing !== ""
               width: parent.width
               textFormat: Text.PlainText
-              text: modelData.doing
+              text: card.doing
               wrapMode: Text.Wrap
               maximumLineCount: 2
               elide: Text.ElideRight
@@ -288,7 +377,7 @@ BarWidget {
             Text {
               width: parent.width
               textFormat: Text.PlainText
-              text: root.shortPath(modelData.cwd)
+              text: root.shortPath(card.cwd)
               elide: Text.ElideMiddle
               color: popup.dim
               font.family: Style.font.family

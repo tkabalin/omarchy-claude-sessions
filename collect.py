@@ -128,6 +128,7 @@ def main():
             # A name given with /rename wins; otherwise use Claude Code's generated title.
             "name": (s.get("name") if s.get("nameSource") not in (None, "derived") else "")
             or info["title"] or s.get("name") or os.path.basename(s.get("cwd", "")) or str(s["pid"]),
+            "pid": int(s["pid"]),
             "cwd": s.get("cwd", ""),
             "window": window,
             "status": status,
