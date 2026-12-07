@@ -104,9 +104,10 @@ def is_live(session):
             exe = f.read().split(b"\0")[0]
     except (OSError, IndexError):
         return False
-    if os.path.basename(exe) != b"claude":
-        return False
-    return str(session.get("procStart", start)) == start
+    # A matching start time already proves the pid was not reused, however claude was launched.
+    if "procStart" in session:
+        return str(session["procStart"]) == start
+    return os.path.basename(exe) == b"claude"
 
 
 def main():
