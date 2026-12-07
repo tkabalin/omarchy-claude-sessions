@@ -16,10 +16,13 @@ BarWidget {
   property var sessions: []
   readonly property int waiting: sessions.filter(function(s) { return s.needsInput }).length
 
-  // Hop the mascot and pop the badge only when another session starts waiting.
+  // Hop the mascot and pop the badge only when another session starts waiting, not on the
+  // first poll after the shell starts.
   property int lastWaiting: 0
+  property bool polled: false
+  property int failedPolls: 0
   onWaitingChanged: {
-    if (waiting > lastWaiting) {
+    if (polled && waiting > lastWaiting) {
       hop.restart()
       badgePop.restart()
     }
@@ -58,8 +61,8 @@ BarWidget {
   }
 
   function modelLabel(id) {
-    // claude-sonnet-5-5 -> Sonnet 5.5
-    var m = /^claude-([a-z]+)-(\d+)(?:-(\d+))?/.exec(id || "")
+    // claude-sonnet-5-5 -> Sonnet 5.5; claude-sonnet-4-20250514 -> Sonnet 4 (a date is not a minor version)
+    var m = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2})(?!\d))?/.exec(id || "")
     if (!m) return id || strings.t("unknownModel")
     return m[1].charAt(0).toUpperCase() + m[1].slice(1) + " " + m[2] + (m[3] ? "." + m[3] : "")
   }
@@ -70,25 +73,38 @@ BarWidget {
   function ago(ms) {
     var minutes = Math.floor((root.now - ms) / 60000)
     if (!ms || minutes < 1) return ""
-    if (minutes < 60) return strings.t("minutes").arg(Commons.I18n.formatNumber(minutes))
-    return strings.t("hours").arg(Commons.I18n.formatNumber(Math.floor(minutes / 60)))
+    if (minutes < 60) return strings.tn("minutes", minutes).arg(Commons.I18n.formatNumber(minutes))
+    var hours = Math.floor(minutes / 60)
+    return strings.tn("hours", hours).arg(Commons.I18n.formatNumber(hours))
   }
 
   function stateLabel(s) {
     var label = s.needsInput ? strings.t("needsInput") : (s.status === "busy" ? strings.t("working") : strings.t("idle"))
     var elapsed = ago(s.since)
-    return elapsed ? label + " · " + elapsed : label
+    return elapsed ? strings.t("stateElapsed").arg(label).arg(elapsed) : label
   }
 
   Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
 
   Process {
     id: collector
-    command: ["python3", "-I", Qt.resolvedUrl("collect.py").toString().replace("file://", "")]
+    command: ["python3", "-I", "-S", decodeURIComponent(Qt.resolvedUrl("collect.py").toString().replace("file://", ""))]
     stdout: StdioCollector {
       onStreamFinished: {
-        try { root.sessions = JSON.parse(text) } catch (e) { root.sessions = [] }
+        // A failed run keeps the last good list rather than claim no session is running, but
+        // only for a few polls: after that the list is cleared so ended sessions don't linger.
+        var parsed
+        try { parsed = JSON.parse(text) } catch (e) { parsed = null }
         root.now = Date.now()
+        if (!Array.isArray(parsed)) {
+          console.warn("claude-sessions: collector gave no session list")
+          if (++root.failedPolls < 3) return
+          parsed = []
+        } else {
+          root.failedPolls = 0
+        }
+        root.sessions = parsed
+        root.polled = true
         root.animateMoves = root.popupOpen && root.caughtUp
         root.syncModel(root.sessions)
         root.caughtUp = root.popupOpen
@@ -97,9 +113,11 @@ BarWidget {
   }
 
   // Polls faster while the card is open; the badge needs a slow poll to flag input requests.
+  // Paused under the lock screen, a fullscreen window or a hidden bar, where nobody sees the
+  // badge; it polls at once when it starts again.
   Timer {
     interval: root.popupOpen ? 2000 : 6000
-    running: true
+    running: root.popupOpen || (!!root.bar && !root.bar.barHidden && !root.underFullscreen && !root.bar.sessionLocked)
     repeat: true
     triggeredOnStart: true
     onTriggered: if (!collector.running) collector.running = true
@@ -124,12 +142,13 @@ BarWidget {
     id: row
     x: Math.round((parent.width - width) / 2)
     y: Math.round((parent.height - height) / 2)
+    scale: button.pressScale
     transform: Translate { id: hopShift }
 
     SequentialAnimation {
       id: hop
-      NumberAnimation { target: hopShift; property: "y"; to: -3; duration: Style.duration(120); easing.type: Easing.OutCubic }
-      NumberAnimation { target: hopShift; property: "y"; to: 0; duration: Style.duration(220); easing.type: Easing.OutBounce }
+      NumberAnimation { target: hopShift; property: "y"; to: -3; duration: Style.duration(100); easing.type: Easing.OutCubic }
+      NumberAnimation { target: hopShift; property: "y"; to: 0; duration: Style.duration(140); easing.type: Easing.OutCubic }
     }
 
     Item {
@@ -174,7 +193,8 @@ BarWidget {
         NumberAnimation { target: mascot; property: "lid"; to: 0; duration: Style.duration(90) }
       }
       Timer {
-        running: !Style.reduceMotion
+        // Only while this bar is on screen: nobody sees a blink under a fullscreen window or the lock.
+        running: !Style.reduceMotion && root.visible && !!root.bar && !root.bar.barHidden && !root.underFullscreen && !root.bar.sessionLocked
         repeat: true
         interval: 5000
         onTriggered: {
@@ -187,7 +207,7 @@ BarWidget {
 
   readonly property string home: Quickshell.env("HOME") || ""
   function shortPath(path) {
-    return home !== "" && path.indexOf(home) === 0 ? "~" + path.slice(home.length) : path
+    return home !== "" && (path === home || path.indexOf(home + "/") === 0) ? "~" + path.slice(home.length) : path
   }
 
   PopupCard {
@@ -216,6 +236,8 @@ BarWidget {
 
         Text {
           id: title
+          anchors.left: parent.left
+          anchors.verticalCenter: parent.verticalCenter
           textFormat: Text.PlainText
           text: strings.t("title")
           color: popup.ink
@@ -234,8 +256,8 @@ BarWidget {
           color: Qt.alpha(Commons.Color.urgent, 0.18)
           SequentialAnimation {
             id: badgePop
-            NumberAnimation { target: badge; property: "scale"; to: 1.15; duration: Style.duration(90); easing.type: Easing.OutCubic }
-            NumberAnimation { target: badge; property: "scale"; to: 1; duration: Style.duration(160); easing.type: Easing.OutBack }
+            NumberAnimation { target: badge; property: "scale"; to: 1.08; duration: Style.duration(90); easing.type: Easing.OutCubic }
+            NumberAnimation { target: badge; property: "scale"; to: 1; duration: Style.duration(140); easing.type: Easing.OutCubic }
           }
           Text {
             id: badgeText
@@ -332,10 +354,13 @@ BarWidget {
               Rectangle {
                 id: dot
                 width: Style.space(8); height: width; radius: width / 2
+                anchors.left: parent.left
                 anchors.verticalCenter: parent.verticalCenter
                 color: card.needsInput ? Commons.Color.urgent : (card.busy ? Commons.Color.accent : popup.dim)
                 SequentialAnimation on scale {
-                  running: card.busy && root.popupOpen
+                  running: card.busy && root.popupOpen && !Style.reduceMotion
+                  // Stopped mid-pulse, the dot would keep whatever size it had reached.
+                  onRunningChanged: if (!running) dot.scale = 1
                   loops: Animation.Infinite
                   NumberAnimation { to: 0.65; duration: Style.duration(900); easing.type: Easing.InOutSine }
                   NumberAnimation { to: 1; duration: Style.duration(900); easing.type: Easing.InOutSine }
@@ -368,6 +393,7 @@ BarWidget {
             }
 
             Row {
+              anchors.left: parent.left
               spacing: Style.space(6)
               Repeater {
                 model: [root.modelLabel(card.model), card.effort].filter(function(t) { return t })

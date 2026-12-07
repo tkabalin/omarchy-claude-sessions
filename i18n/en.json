@@ -1,13 +1,20 @@
 {
   "tooltip": "Claude Code sessions",
   "title": "Claude sessions",
-  "empty": "No Claude sessions running",
+  "empty": "No Claude sessions in a terminal window",
   "needsInput": "Needs input",
   "working": "Working",
   "idle": "Idle",
   "unknownModel": "unknown model",
-  "minutes": "%1m",
-  "hours": "%1h",
+  "stateElapsed": "%1 · %2",
+  "minutes": {
+    "one": "%1m",
+    "other": "%1m"
+  },
+  "hours": {
+    "one": "%1h",
+    "other": "%1h"
+  },
   "waitingCount": {
     "one": "%1 needs input",
     "other": "%1 need input"
