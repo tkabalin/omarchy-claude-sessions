@@ -305,10 +305,10 @@ BarWidget {
                 width: Style.space(8); height: width; radius: width / 2
                 anchors.verticalCenter: parent.verticalCenter
                 color: card.needsInput ? Commons.Color.urgent : (card.busy ? Commons.Color.accent : popup.dim)
-                SequentialAnimation on opacity {
+                SequentialAnimation on scale {
                   running: card.busy && root.popupOpen
                   loops: Animation.Infinite
-                  NumberAnimation { to: 0.35; duration: Style.duration(900); easing.type: Easing.InOutSine }
+                  NumberAnimation { to: 0.65; duration: Style.duration(900); easing.type: Easing.InOutSine }
                   NumberAnimation { to: 1; duration: Style.duration(900); easing.type: Easing.InOutSine }
                 }
               }
@@ -331,7 +331,7 @@ BarWidget {
                 anchors.right: parent.right
                 textFormat: Text.PlainText
                 text: root.stateLabel(card)
-                color: card.needsInput ? Commons.Color.urgent : popup.dim
+                color: card.needsInput ? Commons.Color.urgent : (card.busy ? Commons.Color.accent : popup.dim)
                 font.family: Style.font.family
                 font.pixelSize: Style.font.bodySmall
                 font.bold: card.needsInput
