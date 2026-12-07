@@ -4,6 +4,8 @@ import glob, json, os, subprocess, sys
 
 HOME = os.path.expanduser("~")
 TAIL = 400_000
+# What each transcript said last poll, so an unchanged transcript is not read again.
+CACHE = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or f"{HOME}/.cache", "claude-sessions-cache.json")
 
 
 def tail_rows(path):
@@ -31,13 +33,53 @@ def describe_tool(block):
     return (block.get("name", "tool") + (": " + str(detail) if detail else ""))[:140]
 
 
-def inspect(session):
-    sid, cwd = session["sessionId"], session.get("cwd", "")
-    matches = glob.glob(f"{HOME}/.claude/projects/*/{sid}.jsonl")
+def load_cache():
+    try:
+        with open(CACHE) as f:
+            cache = json.load(f)
+        return cache if isinstance(cache, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def save_cache(cache):
+    tmp = f"{CACHE}.{os.getpid()}"
+    try:
+        with open(tmp, "w") as f:
+            json.dump(cache, f)
+        os.replace(tmp, CACHE)
+    except OSError:
+        pass
+
+
+def inspect(session, cache, seen):
+    """Reads the session's transcript, or reuses last poll's reading when the file is unchanged."""
+    sid = session["sessionId"]
+    entry = cache.get(sid) if isinstance(cache.get(sid), dict) else {}
+    path = entry.get("path")
+    if not (isinstance(path, str) and os.path.isfile(path)):
+        matches = glob.glob(f"{HOME}/.claude/projects/*/{sid}.jsonl")
+        if not matches:
+            return read_transcript(None)
+        path = matches[0]
+    try:
+        st = os.stat(path)
+    except OSError:
+        return read_transcript(None)
+    key = [st.st_mtime_ns, st.st_size]
+    if entry.get("path") == path and entry.get("key") == key and isinstance(entry.get("info"), dict):
+        info = entry["info"]
+    else:
+        info = read_transcript(path)
+    seen[sid] = {"path": path, "key": key, "info": info}
+    return info
+
+
+def read_transcript(path):
     out = {"model": "", "effort": "", "doing": "", "asking": False, "title": ""}
-    if not matches:
+    if not path:
         return out
-    rows = tail_rows(matches[0])
+    rows = tail_rows(path)
     answered = set()
     for r in rows:
         if r.get("type") == "user":
@@ -112,6 +154,7 @@ def is_live(session):
 
 def main():
     windows = windows_by_pid()
+    cache, seen = load_cache(), {}
     result = []
     for path in glob.glob(f"{HOME}/.claude/sessions/*.json"):
         try:
@@ -123,7 +166,7 @@ def main():
         window = window_for(int(s["pid"]), windows)
         if not window:
             continue
-        info = inspect(s)
+        info = inspect(s, cache, seen)
         status = s.get("status", "")
         # "shell" means a background shell (e.g. a test run) is still running: that is work, not a prompt.
         if status == "shell":
@@ -141,6 +184,7 @@ def main():
             "since": s.get("statusUpdatedAt") or s.get("updatedAt", 0),
             **{k: info[k] for k in ("model", "effort", "doing")},
         })
+    save_cache(seen)
     result.sort(key=lambda x: (not x["needsInput"], -x["updatedAt"]))
     json.dump(result, sys.stdout)
 
