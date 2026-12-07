@@ -196,7 +196,6 @@ BarWidget {
       spacing: Style.space(10)
 
       move: Transition { enabled: root.animateMoves; NumberAnimation { property: "y"; duration: Style.duration(250); easing.type: Easing.OutCubic } }
-      add: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Style.duration(180) } }
 
       Item {
         width: parent.width
@@ -268,6 +267,10 @@ BarWidget {
           height: content.implicitHeight + Style.space(20)
           radius: Style.space(8)
           color: popup.tint
+
+          // Fades in on the card itself: a Column add transition is cut short when a reorder
+          // moves the card mid-fade, which leaves it stuck half transparent.
+          NumberAnimation on opacity { from: 0; to: 1; duration: Style.duration(180) }
 
           Rectangle {
             visible: card.needsInput
