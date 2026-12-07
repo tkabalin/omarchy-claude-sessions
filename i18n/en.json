@@ -1,0 +1,13 @@
+{
+  "tooltip": "Claude Code sessions",
+  "title": "Claude sessions",
+  "empty": "No Claude sessions running",
+  "needsInput": "Needs input",
+  "working": "Working",
+  "idle": "Idle",
+  "unknownModel": "unknown model",
+  "waitingCount": {
+    "one": "%1 needs input",
+    "other": "%1 need input"
+  }
+}

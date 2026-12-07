@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "id": "tkabalin.claude-sessions",
+  "name": "Claude Sessions",
+  "version": "1.0.0",
+  "author": "tkabalin",
+  "description": "Every running Claude Code session, what it is doing, whether it needs input, and its model and effort",
+  "kinds": ["bar-widget"],
+  "entryPoints": { "barWidget": "BarWidget.qml" },
+  "barWidget": { "displayName": "Claude Sessions", "description": "Running Claude Code sessions and which need input", "category": "Tools", "allowMultiple": false, "defaultSection": "right" }
+}
