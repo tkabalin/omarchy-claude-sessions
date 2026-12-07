@@ -138,6 +138,7 @@ def main():
             "status": status,
             "needsInput": info["asking"] or status not in ("busy", "idle", ""),
             "updatedAt": s.get("updatedAt", 0),
+            "since": s.get("statusUpdatedAt") or s.get("updatedAt", 0),
             **{k: info[k] for k in ("model", "effort", "doing")},
         })
     result.sort(key=lambda x: (not x["needsInput"], -x["updatedAt"]))

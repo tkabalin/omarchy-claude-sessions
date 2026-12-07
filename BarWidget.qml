@@ -64,8 +64,20 @@ BarWidget {
     return m[1].charAt(0).toUpperCase() + m[1].slice(1) + " " + m[2] + (m[3] ? "." + m[3] : "")
   }
 
+  // Refreshed on every poll, so the durations below tick without a timer of their own.
+  property real now: Date.now()
+
+  function ago(ms) {
+    var minutes = Math.floor((root.now - ms) / 60000)
+    if (!ms || minutes < 1) return ""
+    if (minutes < 60) return strings.t("minutes").arg(Commons.I18n.formatNumber(minutes))
+    return strings.t("hours").arg(Commons.I18n.formatNumber(Math.floor(minutes / 60)))
+  }
+
   function stateLabel(s) {
-    return s.needsInput ? strings.t("needsInput") : (s.status === "busy" ? strings.t("working") : strings.t("idle"))
+    var label = s.needsInput ? strings.t("needsInput") : (s.status === "busy" ? strings.t("working") : strings.t("idle"))
+    var elapsed = ago(s.since)
+    return elapsed ? label + " · " + elapsed : label
   }
 
   Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
@@ -76,6 +88,7 @@ BarWidget {
     stdout: StdioCollector {
       onStreamFinished: {
         try { root.sessions = JSON.parse(text) } catch (e) { root.sessions = [] }
+        root.now = Date.now()
         root.animateMoves = root.popupOpen && root.caughtUp
         root.syncModel(root.sessions)
         root.caughtUp = root.popupOpen
@@ -262,6 +275,7 @@ BarWidget {
           required property string model
           required property string effort
           required property string doing
+          required property real since
           readonly property bool busy: card.status === "busy" && !card.needsInput
           width: column.width
           height: content.implicitHeight + Style.space(20)

@@ -6,6 +6,8 @@
   "working": "Working",
   "idle": "Idle",
   "unknownModel": "unknown model",
+  "minutes": "%1m",
+  "hours": "%1h",
   "waitingCount": {
     "one": "%1 needs input",
     "other": "%1 need input"

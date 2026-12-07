@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "tkabalin.claude-sessions",
   "name": "Claude Sessions",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "tkabalin",
   "description": "Every running Claude Code session, what it is doing, whether it needs input, and its model and effort",
   "kinds": ["bar-widget"],
