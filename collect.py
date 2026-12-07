@@ -124,6 +124,9 @@ def main():
             continue
         info = inspect(s)
         status = s.get("status", "")
+        # "shell" means a background shell (e.g. a test run) is still running: that is work, not a prompt.
+        if status == "shell":
+            status = "busy"
         result.append({
             # A name given with /rename wins; otherwise use Claude Code's generated title.
             "name": (s.get("name") if s.get("nameSource") not in (None, "derived") else "")
