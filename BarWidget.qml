@@ -28,6 +28,16 @@ BarWidget {
 
   function close() { popupOpen = false }
 
+  // Cards only slide when the order changes while the card is open, not when the first
+  // fresh poll after opening catches up with changes made while it was closed.
+  property bool animateMoves: false
+  property bool caughtUp: false
+  onPopupOpenChanged: {
+    animateMoves = false
+    caughtUp = false
+    if (popupOpen && !collector.running) collector.running = true
+  }
+
   // Updates the cards in place, keyed by pid, so they keep their delegates and slide when reordered.
   ListModel { id: sessionModel }
   function syncModel(list) {
@@ -66,7 +76,9 @@ BarWidget {
     stdout: StdioCollector {
       onStreamFinished: {
         try { root.sessions = JSON.parse(text) } catch (e) { root.sessions = [] }
+        root.animateMoves = root.popupOpen && root.caughtUp
         root.syncModel(root.sessions)
+        root.caughtUp = root.popupOpen
       }
     }
   }
@@ -183,7 +195,7 @@ BarWidget {
       width: parent.width
       spacing: Style.space(10)
 
-      move: Transition { NumberAnimation { property: "y"; duration: Style.duration(250); easing.type: Easing.OutCubic } }
+      move: Transition { enabled: root.animateMoves; NumberAnimation { property: "y"; duration: Style.duration(250); easing.type: Easing.OutCubic } }
       add: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Style.duration(180) } }
 
       Item {
