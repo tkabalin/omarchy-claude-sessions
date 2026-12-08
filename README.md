@@ -2,6 +2,14 @@
 
 An [Omarchy](https://omarchy.org) bar widget that lists every running Claude Code session: what it is doing, whether it needs your input, how long it has been in that state, and its model and effort. Clicking a session focuses its terminal window.
 
+![The session list: one session waiting for input, one idle, two working](screenshots/popup.png)
+
+## Requirements
+
+- Omarchy with the Hyprland desktop. Sessions are matched to windows through Hyprland, and clicking a card focuses the window with `hyprctl` (both Hyprland's Lua and older dispatch syntax are supported).
+- `python3` on the `PATH`. Nothing beyond the standard library is used.
+- Claude Code, run in a terminal window. Any terminal works, including ones that run every window in one process (Ghostty, a foot server, kitty with `--single-instance`).
+
 ## Install
 
 ```
@@ -9,6 +17,11 @@ omarchy plugin add https://github.com/tkabalin/omarchy-claude-sessions --enable
 ```
 
 Update with `omarchy plugin update`.
+
+## Limitations
+
+- Only sessions running in a terminal window are listed. A background session, or one inside tmux, has no window of its own and is hidden.
+- When one terminal process owns several windows, a card can only focus its window if that window's title is the session's name. Otherwise the card is shown but not clickable.
 
 ## How it works
 
