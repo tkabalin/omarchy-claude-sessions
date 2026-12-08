@@ -2,7 +2,7 @@
 
 An [Omarchy](https://omarchy.org) bar widget that lists every running Claude Code session: what it is doing, whether it needs your input, how long it has been in that state, and its model and effort. Clicking a session focuses its terminal window.
 
-![The session list: one session waiting for input, one idle, two working](screenshots/popup.png)
+<img src="screenshots/popup.png" width="400" alt="The session list: one session waiting for input, one idle, two working">
 
 ## Requirements
 
