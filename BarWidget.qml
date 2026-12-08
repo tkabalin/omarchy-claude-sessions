@@ -326,8 +326,9 @@ BarWidget {
             cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
             hoverEnabled: true
             onClicked: {
-              // Focusing the window also switches to its workspace.
-              root.bar.run("hyprctl dispatch 'hl.dsp.focus({window = hl.get_window(\"address:" + card.window + "\")})'")
+              // Focusing the window also switches to its workspace. Hyprland's Lua config needs the first form;
+              // older versions only know the second.
+              root.bar.run("hyprctl dispatch 'hl.dsp.focus({window = hl.get_window(\"address:" + card.window + "\")})' || hyprctl dispatch focuswindow address:" + card.window)
               root.close()
             }
           }
