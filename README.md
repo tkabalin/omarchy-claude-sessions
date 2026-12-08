@@ -18,6 +18,14 @@ omarchy plugin add https://github.com/tkabalin/omarchy-claude-sessions --enable
 
 Update with `omarchy plugin update`.
 
+## Remove
+
+```
+omarchy plugin remove tkabalin.claude-sessions
+```
+
+This deletes the plugin's folder. The widget has no settings, and it only writes a cache file in `$XDG_RUNTIME_DIR`, which is cleared on logout.
+
 ## Limitations
 
 - Only sessions running in a terminal window are listed. A background session, or one inside tmux, has no window of its own and is hidden.

@@ -4,6 +4,7 @@
   "name": "Claude Sessions",
   "version": "1.1.0",
   "author": "tkabalin",
+  "license": "MIT",
   "description": "Every running Claude Code session, what it is doing, whether it needs input and for how long, and its model and effort",
   "kinds": ["bar-widget"],
   "entryPoints": { "barWidget": "BarWidget.qml" },
