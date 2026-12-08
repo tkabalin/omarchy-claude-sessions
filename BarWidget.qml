@@ -133,7 +133,9 @@ BarWidget {
     bar: root.bar
     text: "x"
     labelVisible: false
-    fixedWidth: row.implicitWidth + Style.spaceReal(17)
+    // On a vertical bar the width is the bar's own; the mascot is scaled down to fit it.
+    fixedWidth: root.vertical ? -1 : row.implicitWidth + Style.spaceReal(17)
+    fixedHeight: root.vertical ? Style.bar.iconSlot : -1
     tooltipText: strings.t("tooltip")
     onPressed: function(mouseButton) { root.popupOpen = !root.popupOpen }
   }
@@ -160,7 +162,9 @@ BarWidget {
       Shape {
         id: mascotShape
         // The path is built from 1.5-unit blocks; 2 device pixels per block keeps the edges sharp.
-        readonly property real unit: Style.spaceReal(2) / 1.5
+        readonly property real unit: root.vertical
+          ? Math.min(Style.spaceReal(2) / 1.5, (root.barSize - Style.spaceReal(8)) / 24)
+          : Style.spaceReal(2) / 1.5
         width: Math.round(24 * unit)
         height: Math.round(15 * unit)
         ShapePath {
